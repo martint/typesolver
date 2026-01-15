@@ -11,14 +11,17 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package org.weakref;
+package org.weakref.solver;
 
-import org.junit.jupiter.api.Test;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 
-public class Tests
+public interface CoercionRule
 {
-    @Test
-    public void test()
+    Optional<Match> matches(Expression from, Expression to);
+
+    record Match(List<Constraint> constraints, Map<String, Expression> bindings)
     {
     }
 }

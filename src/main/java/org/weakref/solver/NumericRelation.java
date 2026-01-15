@@ -11,13 +11,24 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package org.weakref;
+package org.weakref.solver;
 
-public class Main
+import org.weakref.solver.Expression.BinaryOperation;
+
+import java.util.Map;
+
+public record NumericRelation(BinaryOperation operation)
+        implements Constraint
 {
-    private Main() {}
-
-    static void main()
+    @Override
+    public Constraint apply(Map<String, Expression> substitutions)
     {
+        return new NumericRelation((BinaryOperation) Expression.substitute(operation, substitutions));
+    }
+
+    @Override
+    public String toString()
+    {
+        return operation.toString();
     }
 }
