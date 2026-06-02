@@ -50,7 +50,40 @@ public interface TypeConstructor
         return false;
     }
 
+    /**
+     * Whether instances of this type support equality comparison ({@code =}, {@code <>}).
+     * Defaults to {@link Trait#PRESENT}, appropriate for the bulk of scalar types.
+     * @see org.weakref.solver.RequireComparable
+     */
+    default Trait comparable()
+    {
+        return Trait.PRESENT;
+    }
+
+    /**
+     * Whether instances of this type support ordering ({@code <}, {@code <=}, ...).
+     * Defaults to {@link Trait#PRESENT}, appropriate for the bulk of scalar types.
+     * @see org.weakref.solver.RequireOrderable
+     */
+    default Trait orderable()
+    {
+        return Trait.PRESENT;
+    }
+
     Type newInstance(List<Argument> arguments);
+
+    /**
+     * How a type-class trait (comparability, orderability) attaches to a constructor.
+     */
+    enum Trait
+    {
+        /** No instance supports the trait, regardless of arguments (e.g. {@code json}). */
+        ABSENT,
+        /** Every instance supports the trait, regardless of arguments (e.g. {@code integer}, {@code varchar(n)}). */
+        PRESENT,
+        /** An instance supports the trait iff all of its type arguments do (e.g. {@code array}, {@code map}, {@code row}). */
+        STRUCTURAL
+    }
 
     /** An argument passed to {@link #newInstance} — either a nested type or an integer. */
     sealed interface Argument

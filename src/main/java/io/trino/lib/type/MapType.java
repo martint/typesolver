@@ -43,6 +43,19 @@ public record MapType(Type keyType, Type valueType)
                             new RequireKind("@v", TYPE)));
         }
 
+        // A map is comparable iff both key and value types are; it is never orderable.
+        @Override
+        public Trait comparable()
+        {
+            return Trait.STRUCTURAL;
+        }
+
+        @Override
+        public Trait orderable()
+        {
+            return Trait.ABSENT;
+        }
+
         @Override
         public Type newInstance(List<Argument> arguments)
         {

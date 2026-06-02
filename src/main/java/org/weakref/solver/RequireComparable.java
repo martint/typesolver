@@ -19,8 +19,13 @@ import java.util.Map;
  * Requires that the type bound to {@code variable} supports equality comparison.
  * <p>
  * Used to type-class constrain polymorphic signatures like {@code =<T>(T, T) -> boolean}
- * or {@code array_distinct<T>(array(T)) -> array(T)}. Currently the check is permissive
- * (most types are comparable); it's a stub for richer type-class logic.
+ * or {@code array_distinct<T>(array(T)) -> array(T)}. Once {@code variable} resolves to a
+ * concrete type, the solver validates it against
+ * {@link TypeSystem#isComparable(Expression)}; a non-comparable binding (e.g. {@code json})
+ * makes the overload unsatisfiable. Comparability is declared per type via
+ * {@link org.weakref.solver.type.TypeConstructor#comparable()}. Related to
+ * {@link RequireOrderable} but weaker — every orderable type is comparable, not vice versa
+ * (e.g. {@code map} is comparable but not orderable).
  */
 public record RequireComparable(String variable)
         implements Constraint

@@ -37,6 +37,19 @@ public record ArrayType(Type elementType)
             super("array", List.of("@e"), List.of(new RequireKind("@e", TYPE)));
         }
 
+        // An array is comparable/orderable iff its element type is.
+        @Override
+        public Trait comparable()
+        {
+            return Trait.STRUCTURAL;
+        }
+
+        @Override
+        public Trait orderable()
+        {
+            return Trait.STRUCTURAL;
+        }
+
         @Override
         public Type newInstance(List<Argument> arguments)
         {

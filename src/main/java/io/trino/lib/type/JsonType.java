@@ -16,9 +16,11 @@ package io.trino.lib.type;
 import org.weakref.solver.type.PrimitiveTypeConstructor;
 import org.weakref.solver.type.Type;
 import org.weakref.solver.type.TypeConstructor;
+import org.weakref.solver.type.TypeConstructor.Trait;
 
 public record JsonType()
         implements Type
 {
-    public static final TypeConstructor CONSTRUCTOR = new PrimitiveTypeConstructor("json", JsonType::new);
+    // JSON values support neither equality comparison nor ordering in Trino.
+    public static final TypeConstructor CONSTRUCTOR = new PrimitiveTypeConstructor("json", JsonType::new, Trait.ABSENT, Trait.ABSENT);
 }

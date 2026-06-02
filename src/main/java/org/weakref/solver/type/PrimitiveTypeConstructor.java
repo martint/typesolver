@@ -24,14 +24,35 @@ import java.util.function.Supplier;
  * Used for atomic types like {@code integer}, {@code boolean}, {@code varchar}. The
  * supplier returns a fresh instance of the corresponding {@link Type} value class
  * whenever an embedder calls {@link #newInstance}.
+ * <p>
+ * Most primitives are both comparable and orderable; the two-argument constructor defaults
+ * to that. Types that opt out (e.g. {@code json}, which supports neither) use the
+ * four-argument form.
  */
-public record PrimitiveTypeConstructor(String name, Supplier<Type> instantiator)
+public record PrimitiveTypeConstructor(String name, Supplier<Type> instantiator, Trait comparable, Trait orderable)
         implements TypeConstructor
 {
+    public PrimitiveTypeConstructor(String name, Supplier<Type> instantiator)
+    {
+        this(name, instantiator, Trait.PRESENT, Trait.PRESENT);
+    }
+
     @Override
     public String name()
     {
         return name;
+    }
+
+    @Override
+    public Trait comparable()
+    {
+        return comparable;
+    }
+
+    @Override
+    public Trait orderable()
+    {
+        return orderable;
     }
 
     @Override

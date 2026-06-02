@@ -26,6 +26,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.Set;
+import java.util.function.Predicate;
 
 /**
  * Work-list constraint solver.
@@ -86,8 +87,15 @@ public class Solver
             switch (candidate) {
                 case ExactType(String variable, Expression type) -> bindTypeVariable(variable, type, state);
                 case RequireKind(String variable, Kind kind) -> requireVariableKind(variable, kind, state);
-                case RequireComparable(String variable) -> requireTypeVariable(variable, state);
-                case RequireOrderable(String variable) -> requireTypeVariable(variable, state);
+                case RequireComparable(String variable) -> {
+                    requireTypeVariable(variable, state);
+                    // Keep the trait obligation pending so it is re-checked once the variable resolves.
+                    state.pendingConstraints().add(candidate);
+                }
+                case RequireOrderable(String variable) -> {
+                    requireTypeVariable(variable, state);
+                    state.pendingConstraints().add(candidate);
+                }
                 case RequireCastableTo castable -> {
                     if (castable.source() instanceof Variable(String name)) {
                         requireTypeVariable(name, state);
@@ -229,7 +237,15 @@ public class Solver
                         yield resolved != null && resolved.equals(type);
                     }
                     case Subtype(Expression subtype, Expression supertype) -> isResolvedSubtype(subtype, supertype, typeSystem);
-                    case RequireKind _, RequireComparable _, RequireOrderable _ -> true;
+                    case RequireKind _ -> true;
+                    case RequireComparable(String variable) -> {
+                        Expression resolved = substitutions.get(variable);
+                        yield resolved == null || typeSystem.isComparable(Expression.substitute(resolved, substitutions));
+                    }
+                    case RequireOrderable(String variable) -> {
+                        Expression resolved = substitutions.get(variable);
+                        yield resolved == null || typeSystem.isOrderable(Expression.substitute(resolved, substitutions));
+                    }
                     case RequireCastableTo(Expression source, Expression target) -> typeSystem.castPlan(source, target).isPresent();
                     case RequireCastableFrom(Expression target, Expression source) -> typeSystem.castPlan(source, target).isPresent();
                     case Choice _ -> false;
@@ -587,7 +603,27 @@ public class Solver
                         pending.add(substituted);
                     }
                 }
-                case Subtype _, ExactType _, RequireKind _, RequireComparable _, RequireOrderable _, RequireCastableTo _, RequireCastableFrom _ -> {
+                case RequireComparable(String variable) -> {
+                    // Once the variable resolves to a ground type, the trait is decidable: discharge
+                    // it if satisfied, or fail the whole system if the concrete type isn't comparable.
+                    if (dischargeTrait(variable, "comparable", state, typeSystem::isComparable)) {
+                        changed = true;
+                    }
+                    else {
+                        pending.add(substituted);
+                        changed |= !substituted.equals(pendingConstraint);
+                    }
+                }
+                case RequireOrderable(String variable) -> {
+                    if (dischargeTrait(variable, "orderable", state, typeSystem::isOrderable)) {
+                        changed = true;
+                    }
+                    else {
+                        pending.add(substituted);
+                        changed |= !substituted.equals(pendingConstraint);
+                    }
+                }
+                case Subtype _, ExactType _, RequireKind _, RequireCastableTo _, RequireCastableFrom _ -> {
                     if (!substituted.equals(pendingConstraint)) {
                         state.workList().add(substituted);
                         changed = true;
@@ -634,6 +670,29 @@ public class Solver
             }
         }
         return unknown ? Feasibility.UNKNOWN : Feasibility.FEASIBLE;
+    }
+
+    /**
+     * Decide a pending trait obligation on {@code variable}. Returns {@code true} if the
+     * variable is bound to a ground type that satisfies {@code trait} (the obligation is
+     * discharged); {@code false} if the binding is still unresolved (keep it pending); and
+     * throws {@link UnsatisfiableException} if the ground type definitively violates the trait.
+     */
+    private static boolean dischargeTrait(String variable, String traitName, SolverState state, Predicate<Expression> trait)
+    {
+        Map<String, Expression> substitutions = currentSubstitutions(state.variableStates());
+        Expression resolved = substitutions.get(variable);
+        if (resolved == null) {
+            return false;
+        }
+        resolved = Expression.substitute(resolved, substitutions);
+        if (!Expression.isGround(resolved)) {
+            return false;
+        }
+        if (!trait.test(resolved)) {
+            throw new UnsatisfiableException(resolved + " (bound to " + variable + ") is not " + traitName);
+        }
+        return true;
     }
 
     private static Map<String, Expression> currentSubstitutions(Map<String, VariableState> variableStates)

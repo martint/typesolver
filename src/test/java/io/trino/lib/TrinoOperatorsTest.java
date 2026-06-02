@@ -20,6 +20,7 @@ import org.weakref.solver.TypeLibrary;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.weakref.solver.Expression.apply;
 import static org.weakref.solver.Expression.symbol;
 
 public class TrinoOperatorsTest
@@ -272,5 +273,50 @@ public class TrinoOperatorsTest
                 .isInstanceOfSatisfying(FunctionResolver.Resolved.class, outcome ->
                         assertThat(outcome.resolution().returnType()).isEqualTo(
                                 org.weakref.solver.Expression.apply("decimal", org.weakref.solver.Expression.literal(5), org.weakref.solver.Expression.literal(3))));
+    }
+
+    @Test
+    void testEqualityRejectsNonComparableJson()
+    {
+        // json is neither comparable nor orderable, so no `=` overload can bind T to it.
+        assertThat(LIBRARY.resolveFunction("=", List.of(symbol("json"), symbol("json"))))
+                .isInstanceOf(FunctionResolver.NoMatch.class);
+    }
+
+    @Test
+    void testOrderingRejectsNonOrderableJson()
+    {
+        assertThat(LIBRARY.resolveFunction("<", List.of(symbol("json"), symbol("json"))))
+                .isInstanceOf(FunctionResolver.NoMatch.class);
+    }
+
+    @Test
+    void testEqualityAcceptsComparableMapButOrderingRejectsIt()
+    {
+        // A map with comparable key and value is comparable...
+        assertThat(LIBRARY.resolveFunction("=",
+                List.of(apply("map", symbol("integer"), symbol("integer")), apply("map", symbol("integer"), symbol("integer")))))
+                .isInstanceOfSatisfying(FunctionResolver.Resolved.class, outcome ->
+                        assertThat(outcome.resolution().returnType()).isEqualTo(symbol("boolean")));
+
+        // ...but a map is never orderable.
+        assertThat(LIBRARY.resolveFunction("<",
+                List.of(apply("map", symbol("integer"), symbol("integer")), apply("map", symbol("integer"), symbol("integer")))))
+                .isInstanceOf(FunctionResolver.NoMatch.class);
+    }
+
+    @Test
+    void testEqualityRecursesThroughArrayElements()
+    {
+        // array(integer) is comparable because integer is...
+        assertThat(LIBRARY.resolveFunction("=",
+                List.of(apply("array", symbol("integer")), apply("array", symbol("integer")))))
+                .isInstanceOfSatisfying(FunctionResolver.Resolved.class, outcome ->
+                        assertThat(outcome.resolution().returnType()).isEqualTo(symbol("boolean")));
+
+        // ...but array(json) is not, because json is not.
+        assertThat(LIBRARY.resolveFunction("=",
+                List.of(apply("array", symbol("json")), apply("array", symbol("json")))))
+                .isInstanceOf(FunctionResolver.NoMatch.class);
     }
 }

@@ -20,7 +20,10 @@ import java.util.Map;
  * ({@code <}, {@code <=}, etc.).
  * <p>
  * Used by signatures like {@code array_sort<T>(array(T)) -> array(T)} and the order
- * operators. Related to {@link RequireComparable} but stricter.
+ * operators. Once {@code variable} resolves to a concrete type, the solver validates it
+ * against {@link TypeSystem#isOrderable(Expression)}; orderability is declared per type via
+ * {@link org.weakref.solver.type.TypeConstructor#orderable()}. Related to
+ * {@link RequireComparable} but stricter.
  */
 public record RequireOrderable(String variable)
         implements Constraint

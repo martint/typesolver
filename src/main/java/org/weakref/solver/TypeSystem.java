@@ -94,6 +94,64 @@ public class TypeSystem
     }
 
     /**
+     * Whether {@code type} supports equality comparison — the obligation imposed by
+     * {@link RequireComparable}. Container types are comparable iff their type arguments are
+     * (see {@link TypeConstructor.Trait#STRUCTURAL}); unresolved variables and unknown
+     * constructors are treated permissively (not refuted).
+     */
+    public boolean isComparable(Expression type)
+    {
+        return hasTrait(type, TypeConstructor::comparable);
+    }
+
+    /**
+     * Whether {@code type} supports ordering — the obligation imposed by
+     * {@link RequireOrderable}. Follows the same structural and permissive rules as
+     * {@link #isComparable}.
+     */
+    public boolean isOrderable(Expression type)
+    {
+        return hasTrait(type, TypeConstructor::orderable);
+    }
+
+    private boolean hasTrait(Expression type, java.util.function.Function<TypeConstructor, TypeConstructor.Trait> selector)
+    {
+        return switch (type) {
+            // An unresolved variable hasn't been forced to a concrete type, so there's nothing to refute yet.
+            case Variable _ -> true;
+            case Expression.Symbol(String name) -> constructorHasTrait(name, List.of(), selector);
+            case Expression.Application(Expression.Symbol(String name), List<Expression> arguments) -> constructorHasTrait(name, arguments, selector);
+            // Rows carry their fields inline rather than as a named constructor application; treat them structurally.
+            case Expression.Row(List<Expression.RowField> fields) -> fields.stream().allMatch(field -> hasTrait(field.type(), selector));
+            // A row with unknown shape can't be refuted.
+            case Expression.AnyRow _ -> true;
+            // Function types support neither equality nor ordering.
+            case FunctionType _ -> false;
+            // Non-symbol application head, or a numeric expression in type position: nothing to refute.
+            case Expression.Application _, Expression.Literal _, Expression.BinaryOperation _ -> true;
+        };
+    }
+
+    private boolean constructorHasTrait(String name, List<Expression> arguments, java.util.function.Function<TypeConstructor, TypeConstructor.Trait> selector)
+    {
+        Optional<TypeConstructor> constructor = findConstructor(name, arguments.size());
+        if (constructor.isEmpty()) {
+            // Unknown constructor — be permissive rather than reject a type we can't classify.
+            return true;
+        }
+        return switch (selector.apply(constructor.orElseThrow())) {
+            case ABSENT -> false;
+            case PRESENT -> true;
+            // Structural: comparable/orderable iff every type argument is. Numeric arguments
+            // (e.g. the precision of decimal(p, s)) never reach here because such constructors
+            // are PRESENT, but guard against them anyway.
+            case STRUCTURAL -> arguments.stream()
+                    .filter(argument -> !(argument instanceof Expression.Literal) && !(argument instanceof Expression.BinaryOperation))
+                    .allMatch(argument -> hasTrait(argument, selector));
+        };
+    }
+
+    /**
      * Return a plan describing an explicit cast from {@code from} to {@code to}.
      * <p>
      * Three-tier lookup: first tries implicit coercion rules (any implicit conversion is

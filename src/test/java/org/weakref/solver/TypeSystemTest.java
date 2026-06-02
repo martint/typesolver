@@ -67,6 +67,57 @@ public class TypeSystemTest
     }
 
     @Test
+    void testComparabilityAndOrderabilityOfTrinoTypes()
+    {
+        TypeSystem typeSystem = TrinoPreset.typeSystem();
+
+        // Most scalar types are both comparable and orderable.
+        assertThat(typeSystem.isComparable(symbol("integer"))).isTrue();
+        assertThat(typeSystem.isOrderable(symbol("integer"))).isTrue();
+        assertThat(typeSystem.isComparable(apply("decimal", literal(10), literal(2)))).isTrue();
+        assertThat(typeSystem.isOrderable(apply("decimal", literal(10), literal(2)))).isTrue();
+
+        // JSON supports neither.
+        assertThat(typeSystem.isComparable(symbol("json"))).isFalse();
+        assertThat(typeSystem.isOrderable(symbol("json"))).isFalse();
+
+        // Function types support neither.
+        assertThat(typeSystem.isComparable(Expression.function(List.of(symbol("integer")), symbol("integer")))).isFalse();
+        assertThat(typeSystem.isOrderable(Expression.function(List.of(symbol("integer")), symbol("integer")))).isFalse();
+
+        // Maps are comparable iff key and value are, but never orderable.
+        assertThat(typeSystem.isComparable(apply("map", symbol("integer"), symbol("integer")))).isTrue();
+        assertThat(typeSystem.isComparable(apply("map", symbol("integer"), symbol("json")))).isFalse();
+        assertThat(typeSystem.isOrderable(apply("map", symbol("integer"), symbol("integer")))).isFalse();
+    }
+
+    @Test
+    void testStructuralTraitsRecurseThroughContainers()
+    {
+        TypeSystem typeSystem = TrinoPreset.typeSystem();
+
+        // Arrays and rows inherit the trait from their element/field types.
+        assertThat(typeSystem.isComparable(apply("array", symbol("integer")))).isTrue();
+        assertThat(typeSystem.isOrderable(apply("array", symbol("integer")))).isTrue();
+        assertThat(typeSystem.isComparable(apply("array", symbol("json")))).isFalse();
+        assertThat(typeSystem.isComparable(apply("array", apply("array", symbol("json"))))).isFalse();
+        assertThat(typeSystem.isComparable(apply("array", apply("map", symbol("integer"), symbol("integer"))))).isTrue();
+        // An array of maps is comparable (maps are) but not orderable (maps aren't).
+        assertThat(typeSystem.isOrderable(apply("array", apply("map", symbol("integer"), symbol("integer"))))).isFalse();
+    }
+
+    @Test
+    void testUnresolvedVariablesAreNotRefuted()
+    {
+        TypeSystem typeSystem = TrinoPreset.typeSystem();
+
+        // A free variable hasn't been forced to a concrete type, so neither trait can be refuted yet.
+        assertThat(typeSystem.isComparable(variable("@T"))).isTrue();
+        assertThat(typeSystem.isOrderable(variable("@T"))).isTrue();
+        assertThat(typeSystem.isComparable(apply("array", variable("@T")))).isTrue();
+    }
+
+    @Test
     void testFrameworkSolvesConstraintsWithNoRegisteredTypes()
     {
         TypeSystem typeSystem = new TypeSystem(List.of(), List.of());

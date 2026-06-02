@@ -61,6 +61,19 @@ public record RowType(List<Field> fields)
             return true;
         }
 
+        // A row is comparable/orderable iff all of its field types are.
+        @Override
+        public Trait comparable()
+        {
+            return Trait.STRUCTURAL;
+        }
+
+        @Override
+        public Trait orderable()
+        {
+            return Trait.STRUCTURAL;
+        }
+
         @Override
         public String toString()
         {
