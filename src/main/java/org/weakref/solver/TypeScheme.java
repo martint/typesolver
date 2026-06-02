@@ -259,17 +259,18 @@ public record TypeScheme(List<Variable> parameters, List<Constraint> constraints
     {
         return switch (template) {
             case Variable(String name) -> planFromSelection(actual, formal, result.selectedAlternatives().get(name));
-            case Expression.Application(Expression actualHead, List<Expression> actualArguments)
-                    when actual instanceof Expression.Application(Expression formalActualHead, List<Expression> actualChildren) &&
-                            formal instanceof Expression.Application(Expression formalHead, List<Expression> formalArguments) &&
-                            actualHead.equals(formalActualHead) &&
-                            actualHead.equals(formalHead) &&
-                            actualArguments.size() == actualChildren.size() &&
-                            actualArguments.size() == formalArguments.size() -> structuralPlan(
+            case Expression.Application(Expression.Symbol(String constructor), List<Expression> templateArguments)
+                    when actual instanceof Expression.Application(Expression.Symbol(String actualName), List<Expression> actualChildren) &&
+                            formal instanceof Expression.Application(Expression.Symbol(String formalName), List<Expression> formalArguments) &&
+                            constructor.equals(actualName) &&
+                            constructor.equals(formalName) &&
+                            templateArguments.size() == actualChildren.size() &&
+                            templateArguments.size() == formalArguments.size() -> structuralPlan(
                     actual,
                     formal,
+                    constructor,
                     actualChildren,
-                    actualArguments,
+                    templateArguments,
                     formalArguments,
                     result);
             case Expression.Row(List<Expression.RowField> templateFields)
@@ -279,6 +280,7 @@ public record TypeScheme(List<Variable> parameters, List<Constraint> constraints
                             templateFields.size() == formalFields.size() -> structuralPlan(
                     actual,
                     formal,
+                    "row",
                     actualFields.stream().map(Expression.RowField::type).toList(),
                     templateFields.stream().map(Expression.RowField::type).toList(),
                     formalFields.stream().map(Expression.RowField::type).toList(),
@@ -288,9 +290,16 @@ public record TypeScheme(List<Variable> parameters, List<Constraint> constraints
         };
     }
 
+    /**
+     * Build a coercion plan for a structural type ({@code constructor} applied to children),
+     * recursing into each child position. The {@code constructor} name is supplied by the
+     * caller from the already-matched head — either a named type application or {@code "row"} —
+     * so this method handles every shape {@link #coercionPlan} routes to it.
+     */
     private static Optional<CoercionPlan> structuralPlan(
             Expression actual,
             Expression formal,
+            String constructor,
             List<Expression> actualChildren,
             List<Expression> templateChildren,
             List<Expression> formalChildren,
@@ -309,12 +318,6 @@ public record TypeScheme(List<Variable> parameters, List<Constraint> constraints
         if (children.isEmpty()) {
             return Optional.of(CoercionPlan.exact(actual, formal));
         }
-
-        String constructor = switch (formal) {
-            case Expression.Application(Expression.Symbol(String name), List<Expression> _) -> name;
-            case Expression.Row _ -> "row";
-            default -> throw new IllegalStateException("Unsupported structural coercion: " + formal);
-        };
         return Optional.of(CoercionPlan.derived(actual, formal, List.of(new CoercionPlan.Structural(constructor, children))));
     }
 
